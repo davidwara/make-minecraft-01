@@ -1,43 +1,109 @@
-// Every tuning number of Pocket Quarry in one place: the world's size, the blocks, the player's
-// body and speed, and how far it reaches. Tiles are the unit of length; seconds the unit of time.
+// UPDRAFT — Skyforge Quarry: all tuning numbers in one place.
+// Units are blocks; times are seconds. The palette is our own:
+// teal sky, moss grass, warm sand, pale sky-stone and amber/azure/rose gems.
 
-/** The fixed simulation step, in seconds. */
+/** Fixed world seed. Screenshots use ?seed=7, the same world. */
+export const SEED = 7;
+/** Fixed simulation step, so physics and mining progress never depend on frame rate. */
 export const STEP = 1 / 60;
-/** The drawing surface, in pixels; the canvas is scaled to the window. */
-export const VIEW = { width: 1280, height: 720 };
-/** One tile on screen, in pixels. */
-export const TILE = 32;
-/** The world, in tiles. */
-export const WORLD = { width: 72, height: 44, surface: 14 };
-/** How many gems a world hides, and how many lava pools lie at its bottom. */
-export const GEMS = 6;
-export const LAVA_POOLS = 4;
-/** Every this many seconds each loose block with air under it falls one tile: the twist. */
-export const FALL_EVERY = 0.12;
 
-export const AIR = 0;
-export const GRASS = 1;
-export const DIRT = 2;
-export const STONE = 3;
-export const SAND = 4;
-export const GEM = 5;
-export const LAVA = 6;
-export const BEDROCK = 7;
+export const WORLD = {
+  size: 64,
+  height: 34,
+  base: 17,
+  pitRadius: 21,
+  pitDepth: 13,
+  lavaRadius: 4.6,
+  chunk: 16,
+};
 
-/** Each block kind: its name, its flat colour, whether it is solid, and whether it falls when nothing holds it. */
+/** The sky island: a floating disc of sky-stone. Slot 0 is the first block ever mined. */
+export const ISLAND = {
+  cx: 32,
+  cy: 23,
+  cz: 32,
+  target: 120,
+  /** Blocks per second the launch arc takes. */
+  launchSeconds: 0.9,
+};
+
+/** One day from first light to dusk: four minutes. */
+export const DAY_SECONDS = 240;
+
+export const PLAYER = {
+  width: 0.6,
+  height: 1.75,
+  eye: 1.6,
+  speed: 5.6,
+  sprint: 8.4,
+  jump: 9.2,
+  gravity: 26,
+  reach: 5.6,
+  spawn: { x: 32.5, z: 47.5 },
+};
+
+/** Block ids. `solid` collides; `opaque` hides neighbouring faces. */
+export const B = {
+  AIR: 0,
+  GRASS: 1,
+  DIRT: 2,
+  STONE: 3,
+  SAND: 4,
+  BARK: 5,
+  FROND: 6,
+  AMBER: 7,
+  AZURE: 8,
+  ROSE: 9,
+  LAVA: 10,
+  DEEP: 11,
+  SKY: 12,
+};
+
+/** Index-aligned block table. Top/side tints give flat-shaded voxels a little variety. */
 export const BLOCKS = [
-  { name: 'Air', color: null, solid: false, loose: false },
-  { name: 'Grass', color: '#4f9a3a', solid: true, loose: false },
-  { name: 'Dirt', color: '#8a5a36', solid: true, loose: false },
-  { name: 'Stone', color: '#7b7f87', solid: true, loose: false },
-  { name: 'Sand', color: '#d8c27a', solid: true, loose: true },
-  { name: 'Gem', color: '#43d1e0', solid: true, loose: false },
-  { name: 'Lava', color: '#e2541c', solid: false, loose: false },
-  { name: 'Bedrock', color: '#2c2d33', solid: true, loose: false },
+  { name: 'Air', color: '#000000', solid: false, opaque: false },
+  { name: 'Moss', color: '#5f8c3c', top: '#6fa348', side: '#527a36', solid: true, opaque: true },
+  { name: 'Loam', color: '#8a6242', solid: true, opaque: true },
+  { name: 'Quarrystone', color: '#7b838d', solid: true, opaque: true },
+  { name: 'Warm Sand', color: '#dfc48d', solid: true, opaque: true },
+  { name: 'Bark', color: '#6b4a33', solid: true, opaque: true },
+  { name: 'Frond', color: '#3f7d47', top: '#4d9153', side: '#3a7042', solid: true, opaque: true },
+  { name: 'Amber Gem', color: '#f2a63a', solid: true, opaque: true, gem: true, glow: '#ffd27a' },
+  { name: 'Azure Gem', color: '#3fb8cc', solid: true, opaque: true, gem: true, glow: '#8fe9f5' },
+  { name: 'Rose Gem', color: '#e2687f', solid: true, opaque: true, gem: true, glow: '#ffb2c2' },
+  { name: 'Ember Lava', color: '#ff6b2c', solid: false, opaque: false, liquid: true },
+  { name: 'Deepshelf', color: '#31373f', solid: true, opaque: true },
+  { name: 'Sky-Stone', color: '#cfe9df', top: '#e4f7ee', side: '#b3d6cb', solid: true, opaque: true },
 ];
 
-/** The blocks the player can place, in hotbar order (keys 1 to 3); grass digs out as dirt. */
-export const HOTBAR = [DIRT, SAND, STONE];
+export const GEM_IDS = [B.AMBER, B.AZURE, B.ROSE];
 
-export const PLAYER = { width: 0.75, height: 1.7, speed: 6, jump: 11.5, gravity: 32, reach: 4.5 };
-export const BEST_KEY = 'pocket-quarry-best';
+export const SKY = {
+  top: '#3f9fb0',
+  mid: '#86d6c8',
+  low: '#ddf4e6',
+  fog: '#b7e6d8',
+  sun: '#ffe9ae',
+  cloud: '#f4fbf7',
+  dusk: '#f09a63',
+  night: '#1b3348',
+};
+
+export const SCORE = { block: 10, gem: 25, shard: 15, wisp: 5 };
+export const START_PACK = 12;
+export const HEARTS = 3;
+export const HUD_REFRESH = 0.08;
+
+/** Wisp behaviour. */
+export const WISP = {
+  firstAt: 18,
+  every: 22,
+  max: 4,
+  speed: 2.2,
+  pickSeconds: 7.5,
+  radius: 0.55,
+  disperseRadius: 0.9,
+};
+
+/** How long the mining crack takes on one block. */
+export const MINE_SECONDS = 0.38;

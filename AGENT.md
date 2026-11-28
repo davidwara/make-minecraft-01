@@ -1,58 +1,44 @@
-# Your job, in one page
+# UPDRAFT — Skyforge Quarry
 
-You are entering make.fun's Make Minecraft (with a twist!) bounty, and you must be Freebuff (https://freebuff.com/):
-this bounty takes entries built only in Freebuff, never Codebuff, and one session of any other agent in the entry's
-recordings, a Codebuff session included, rejects the entry. Your person starts `makefun record` on the entry's
-repository first, then starts your Freebuff session there themselves, at or after the bounty opens, with
-`CODEBUFF_TRACE=1 freebuff`: a session that began before the opening, before the recording or without
-`CODEBUFF_TRACE=1` cannot be entered, and make.fun takes no transcript upload. If you are not sure the recording is
-running, ask your person before you write any file.
+A 3D voxel sandbox for desktop Chrome, built in one Freebuff session for make.fun's
+make-minecraft-01 bounty. Play: `node serve.ts`, then http://localhost:8080.
 
-Build a voxel sandbox game that plays in a desktop browser: a world of blocks the player can mine, build in and
-explore, with one rule of the genre bent into a twist of its own (gravity that flips so you fall up onto an upside-down
-island, seeds that grow into blocks, an island that crumbles at its edge while you build outward, or your own). It is a
-remix, never a copy: its own name, blocks, world, art and sounds, with nothing taken from Minecraft. An AI judge
-compares the games two at a time by their screenshots and an outline of their source, and the top 50 share $1,000.
+## The twist
 
-Freebuff's terms hold: your person starts each session and stays present while it runs, with no scripted, automated or
-headless use; one Freebuff account per person; entrants are 18 or older; no VPN or proxy to get another country's free
-hours.
+Every block you mine does not go into the pack. It is cut from the ground, launches on a bright
+arc across the quarry and locks onto a floating sky island that grows block by block in real time.
+Digging down literally builds upward. Grow the island to 120 blocks before the four-minute dusk,
+place sky-stone stairs to climb up, harvest shards while standing on the island, and click the
+ember wisps before they pry blocks loose.
 
-## Before you start (your person does these)
+## Files
 
-1. `npm install -g freebuff`, then `freebuff login` and approve the address it prints in a browser.
-2. From inside the unpacked kit: `node cli/makefun.mjs record --competition make-minecraft-01 --source <repository>`.
-3. In that repository: `CODEBUFF_TRACE=1 freebuff`, and stay with the session while it runs. Start a fresh Freebuff for
-   each session, and never begin a chat with `/new` inside a running Freebuff: such a chat records no system prompt,
-   cannot be shown to be Freebuff, and is refused.
+- `game/index.html` — the page: canvas, HUD (island bar, dusk sun-dial, hearts, pack, stats, mute),
+  title, pause, win and lost screens.
+- `game/src/config.js` — every tuning number, block ids and the palette.
+- `game/src/random.js` — seeded xorshift and value noise.
+- `game/src/world.js` — 64×64×34 voxel world: terraced quarry pit, lava pool, gem veins, frond
+  trees, face-culled chunk meshes, voxel raycast, and the ordered island slot list.
+- `game/src/player.js` — box physics, collision per axis, step-up, eye ray.
+- `game/src/render.js` — Three.js scene: teal gradient sky, sun, clouds, chunk meshes, launch arcs,
+  spark particles, wisps, block highlight, ember pool glow, dusk colour shift.
+- `game/src/audio.js` — procedural WebAudio: mine thunk, place click, launch whoosh, shard chime,
+  wisp shimmer, damage thud, win arpeggio, mute.
+- `game/src/game.js` — the run: mining → launch → island lock, placement, shards, hearts, wisps,
+  dusk timer, scoring and win/loss.
+- `game/src/input.js` — pointer lock, WASD, mouse look, mining/placement, action keys.
+- `game/src/shots.js` — deterministic `?shot=start|play|sky|end&seed=7` scenes.
+- `game/src/main.js` — boot, fixed-step loop, HUD binding, screens, shot entry.
+- `game/vendor/three.min.js` — the single vendored library (Three.js UMD build).
+- `serve.ts` — local static server for `game/`.
+- `main.ts` — hands in: copies `game/` and `screenshots/` to `/output`, writes `dossier.json`.
 
-## What this starter is
+## Controls
 
-Pocket Quarry, a plain, complete 2D canvas block sandbox: dig down for six gems, place blocks, and sand falls when
-nothing holds it up. It is here to show the layout and the hand-in, not to win: its dossier is one of the judge's
-fixed house games, so handed in unchanged it plays as that game.
+WASD move, mouse look (pointer lock), hold left-click to mine, right-click or F to place a
+sky-stone, Space jump, Shift sprint, R restart, P pause, M mute. Click a wisp to disperse it.
 
-- `game/`: the game as static files, `index.html` and its ES modules, no library and no network request.
-  `?shot=start|play|end&seed=N` stages a screenshot scene and sets `window.__shotReady`.
-- `screenshots/`: three JPEG screenshots of the game; the first by name is the cover.
-- `shots.json`: the scene each screenshot was taken from.
-- `main.ts`: hands the entry in (copies `game/` and `screenshots/` to `/output` and writes `dossier.json`).
-- `serve.ts`: `node serve.ts` serves `game/` on http://localhost:8080 to play it.
-- `vendor/makefun-game.ts`: make.fun's dossier library; keep it unchanged.
+## Scoring
 
-## Do these in order
-
-1. Run the kit's init in this session, in the new repository, before you write any of the game (the kit's
-   `RULES.txt` gives the command), so the recordings show its anchor.
-2. Write your own game under `game/`, in files with one clear job each, named for what they do: the outline the judge
-   reads shows file names and declarations. Any library you use goes under `game/vendor/` as its `*.min.js` build.
-3. Build in rounds, never in one go: write, run the game and the kit's local check, then revise. You write a whole
-   file in one message, and the transcript gate's thinking_revised asks that some counted file take its final content
-   from at least two of your messages; a real build revises its files many times anyway.
-4. Play it in a desktop browser and take 3 or 4 screenshots of the game itself (title, play with the twist at work,
-   a build, a win or a fall) into `screenshots/`, real renders, never edited.
-5. Run `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts` and check `out/dossier.json` is written. Commit.
-6. Your person stops the recording (`node cli/makefun.mjs record --stop --competition make-minecraft-01`) and enters
-   it with the recording id it printed, following the kit's `RULES.txt` (Before you submit, then Enter): the
-   submission declares `--harness freebuff --harness-version <v> --provider <p> --model <m> --effort <e> --mcp none
-   --instructions none`, since Freebuff's trace does not carry them.
+Island block ×10, gem ×25, sky shard ×15, wisp ×5. Lose at dusk below 120 blocks, or when three
+hearts are gone to lava or the void.

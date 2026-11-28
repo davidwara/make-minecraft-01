@@ -1,78 +1,121 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one starts a fresh world from the seed
-// and plays the real rules forward: the digger walks, digs a shaft down toward the nearest gems and
-// builds a few blocks (the sand falls, as the twist says), so the same seed always gives the same frame.
-import { GEM, LAVA, STEP } from './config.js';
-import { MODE_PLAY, MODE_TITLE } from './game.js';
+// Screenshot scenes for ?shot=start|play|sky|end. Each one resets the real world from the seed,
+// fills the sky island to a known count, places the player and camera, and leaves a few blocks in
+// flight so the twist is visible in a single still. No scene edits pixels; it stages the live game.
+import { B, DAY_SECONDS, ISLAND, SKY, WORLD } from './config.js';
+import { MODE_LOST, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 
-/** Hold the controls for `seconds` of play. */
-function play(game, seconds, controls) {
-  for (let t = 0; t < seconds; t += STEP) game.step(STEP, { move: 0, jump: false, slot: -1, dig: false, place: false, mouse: { x: 0, y: 0 }, ...controls });
+function aimCamera(game) {
+  const eye = game.player.eye();
+  game.cam.pos = { x: eye.x, y: eye.y, z: eye.z };
+  game.cam.yaw = game.player.body.yaw;
+  game.cam.pitch = game.player.body.pitch;
 }
 
-/** Dig straight down under the digger (both columns its body stands on) `depth` tiles, a tile at a time, falling as it goes. */
-function digDown(game, depth) {
-  for (let i = 0; i < depth; i += 1) {
-    const b = game.player.body;
-    const y = Math.floor(b.y + 1.75);
-    game.digAt(Math.floor(b.x), y);
-    game.digAt(Math.floor(b.x + 0.74), y);
-    play(game, 0.3, {});
-  }
+/** Put a loose arc in the air without changing game counters. */
+function showArc(renderer, game, offset, progress, color) {
+  const slot = game.slots[game.filled.size + offset] ?? game.slots[0];
+  const from = { x: 32.5 + offset * 2, y: 9 + offset * 0.6, z: 26.5 - offset * 1.5 };
+  const to = { x: slot.x + 0.5, y: slot.y + 0.5, z: slot.z + 0.5 };
+  renderer.launchBlock(from, to, color, 1.4, null);
+  renderer.update(progress, 0);
 }
 
-/** Dig the cells beside the digger, `steps` columns toward `side` (-1 or 1), walking into the gap. */
-function tunnel(game, side, steps) {
-  for (let i = 0; i < steps; i += 1) {
-    const b = game.player.body;
-    const x = Math.floor(b.x + 0.35) + side;
-    const y = Math.floor(b.y + 1.2);
-    game.digAt(x, y);
-    game.digAt(x, y - 1);
-    play(game, 0.1, { move: side });
-  }
-}
-
-/**
- * Set `game` to the named scene (start, play or end; any other name is start), returning the best time
- * the screen shows.
- */
-export function stageShot(name, game) {
+export function stageShot(name, game, renderer) {
   game.reset();
-  if (name !== 'play' && name !== 'end') {
-    game.run.mode = MODE_TITLE;
-    return 0;
-  }
-  game.run.mode = MODE_PLAY;
-  play(game, 0.5, {});
-  // Walk to the column above the shallowest gem and dig down to its row, then tunnel to it.
-  const b = game.player.body;
-  const gems = game.world.state.gems.slice().sort((p, q) => p[1] - q[1] || Math.abs(p[0] - b.x) - Math.abs(q[0] - b.x));
-  const [gx, gy] = gems[0];
-  const side = gx > b.x ? 1 : -1;
-  for (let i = 0; i < 400 && Math.floor(game.player.body.x + 0.35) !== gx - side * 3; i += 1) play(game, 0.05, { move: side, jump: true });
-  play(game, 0.6, {});
-  digDown(game, Math.max(0, gy - Math.floor(game.player.body.y + 1.7) + 1));
-  tunnel(game, side, 4);
-  if (game.world.get(gx, gy) === GEM) game.digAt(gx, gy);
-  // Build a short stair back up: dirt, then sand on it, which holds; sand placed over the gap would drop.
-  game.run.slot = 0;
-  const px = Math.floor(game.player.body.x + 0.35) - side;
-  const py = Math.floor(game.player.body.y);
-  game.placeAt(px, py);
-  game.run.slot = 1;
-  game.placeAt(px, py - 1);
-  play(game, 1.2, {});
-  game.run.time += 71;
-  game.run.message = `Gem ${game.run.gems} of 6`;
-  if (name === 'end') {
-    // Head for the nearest lava pool and dig down into it, as a greedy digger does: the run ends in the lava.
-    let lavaX = -1;
-    for (let x = 0; x < game.world.width; x += 1) if (game.world.get(x, game.world.height - 3) === LAVA && (lavaX < 0 || Math.abs(x - game.player.body.x) < Math.abs(lavaX - game.player.body.x))) lavaX = x;
-    const way = lavaX > game.player.body.x ? 1 : -1;
-    for (let i = 0; i < 60 && (lavaX + 0.5 - (game.player.body.x + 0.375)) * way > 0.5; i += 1) tunnel(game, way, 1);
-    for (let i = 0; i < 60 && game.run.mode === MODE_PLAY; i += 1) digDown(game, 1);
-    game.run.time += 40;
-  }
-  return 0;
-}
+  game.audio?.ensure?.();
 
+  if (name === 'start') {
+    game.seedIsland(54);
+    game.timeLeft = DAY_SECONDS * 0.82;
+    game.mode = MODE_TITLE;
+    game.cam.pos = { x: 33.5, y: 32.5, z: 68 };
+    game.cam.yaw = 0.04;
+    game.cam.pitch = -0.04;
+    game.gems = 2;
+    game.pack = 9;
+    game.shards = 1;
+    renderer.setDaylight(0.78);
+    showArc(renderer, game, 0, 0.55, '#e4f7ee');
+    showArc(renderer, game, 1, 0.3, '#83b455');
+    renderer.burst({ x: 33, y: 24, z: 32 }, '#a8f0d8', 18, 3);
+    return;
+  }
+
+  if (name === 'play') {
+    game.seedIsland(64);
+    game.mode = MODE_PLAY;
+    game.player.spawn(32.5, 55.5);
+    game.player.body.yaw = 0;
+    game.player.body.pitch = 0.2;
+    game.timeLeft = DAY_SECONDS * 0.62;
+    game.gems = 3;
+    game.shards = 2;
+    game.wispsDown = 1;
+    game.pack = 8;
+    game.toast = 'SKY ISLAND 58 / 120';
+    game.toastTime = 3;
+    aimCamera(game);
+    const hit = game.world.raycast(game.player.eye(), game.player.forward(), 5.6);
+    game.aim = hit.hit ? hit : null;
+    renderer.setHighlight(hit.hit ? hit : null);
+    game.crack = 0.58;
+    game.mineKey = hit.hit ? `${hit.x},${hit.y},${hit.z}` : '';
+    game.wisps = [
+      { x: 37.5, y: 26.2, z: 28.4, phase: 1.2, alive: true, pickClock: 5 },
+      { x: 25.2, y: 28.4, z: 34.8, phase: 3.4, alive: true, pickClock: 6 },
+    ];
+    renderer.syncWisps(game.wisps, []);
+    game.pickups.push({ x: 34.5, y: 17.9, z: 45.5, bob: 1 });
+    game.pickups.push({ x: 28.5, y: 18.05, z: 43.2, bob: 3 });
+    renderer.syncPickups(game.pickups);
+    renderer.setDaylight(0.62);
+    showArc(renderer, game, 0, 0.42, '#e4f7ee');
+    showArc(renderer, game, 2, 0.2, '#f2a63a');
+    showArc(renderer, game, 4, 0.6, '#83b455');
+    return;
+  }
+
+  if (name === 'sky') {
+    game.seedIsland(104);
+    game.mode = MODE_PLAY;
+    game.player.body.x = 32.5;
+    game.player.body.z = 36.6;
+    game.player.body.y = 25.02;
+    game.player.body.onGround = true;
+    game.player.body.yaw = 0;
+    game.player.body.pitch = -0.46;
+    game.timeLeft = DAY_SECONDS * 0.44;
+    game.gems = 5;
+    game.shards = 7;
+    game.wispsDown = 2;
+    game.pack = 4;
+    game.toast = 'SKY SHARDS +15';
+    game.toastTime = 3;
+    game.wisps = [{ x: 36.6, y: 28.6, z: 30.1, phase: 2.1, alive: true, pickClock: 4 }];
+    renderer.syncWisps(game.wisps, []);
+    aimCamera(game);
+    renderer.setHighlight(null);
+    renderer.setDaylight(0.44);
+    renderer.burst({ x: 33.2, y: 25.2, z: 31.2 }, '#a8f0d8', 16, 3);
+    return;
+  }
+
+  if (name === 'end') {
+    game.seedIsland(ISLAND.target);
+    game.mode = MODE_WON;
+    game.timeLeft = DAY_SECONDS * 0.3;
+    game.gems = 5;
+    game.shards = 4;
+    game.wispsDown = 3;
+    game.pack = 6;
+    game.cam.pos = { x: 43.5, y: 27.5, z: 55.5 };
+    game.cam.yaw = 0.4;
+    game.cam.pitch = 0.02;
+    renderer.setDaylight(0.3);
+    renderer.burst({ x: 32, y: 26, z: 32 }, '#ffd27a', 26, 5);
+    return;
+  }
+
+  // Unknown shot name: a plain title.
+  game.mode = MODE_TITLE;
+}

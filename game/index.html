@@ -1,16 +1,216 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Quarry</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>UPDRAFT — Skyforge Quarry</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+  :root {
+    --ink: #eaf6f2;
+    --dim: #9dbfb9;
+    --amber: #f5b63f;
+    --mint: #8fe3c8;
+    --rose: #ff7d92;
+    --panel: rgba(8, 34, 38, 0.66);
+    --edge: rgba(159, 231, 214, 0.28);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b2b30; }
+  body {
+    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #stage { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 3; }
+  #hud.on { opacity: 1; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 6px 24px rgba(0, 22, 26, 0.35);
+  }
+
+  #brand { position: absolute; top: 18px; left: 20px; }
+  #brand .mark { font-size: 20px; font-weight: 700; letter-spacing: .34em; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+  #brand .mark b { color: var(--amber); }
+  #brand .sub { font-size: 10px; letter-spacing: .28em; color: var(--dim); margin-top: 3px; }
+
+  #islandbar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); width: 370px; padding: 9px 12px 11px; }
+  #islandbar .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; letter-spacing: .2em; color: var(--dim); }
+  #islandbar .row strong { color: var(--mint); font-size: 12px; letter-spacing: .1em; }
+  .track { position: relative; height: 10px; margin-top: 7px; border-radius: 6px; background: rgba(3, 24, 28, .78); overflow: hidden; border: 1px solid rgba(143,227,200,.16); }
+  #bar-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(90deg, #4fc9a4, #a9f0c8 60%, #f5d06a); transition: width .18s ease-out; box-shadow: 0 0 16px rgba(143,227,200,.55); }
+  #bar-fill::after { content: ""; position: absolute; inset: 0; background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.18) 0 1px, transparent 1px 9px); }
+
+  #dial { position: absolute; top: 16px; right: 20px; width: 182px; padding: 9px 12px 12px; }
+  #dial .row { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .2em; color: var(--dim); }
+  #timer-text { color: var(--amber); font-size: 13px; letter-spacing: .08em; }
+  .sunbar { position: relative; height: 8px; margin-top: 8px; border-radius: 5px; background: linear-gradient(90deg, #f5b63f, #f08a4b 45%, #7b4a86 78%, #17233c); overflow: hidden; }
+  #timer-fill { position: absolute; top: 0; bottom: 0; right: 0; width: 0%; background: rgba(8,30,38,.74); }
+
+  #stats { position: absolute; right: 20px; bottom: 20px; width: 182px; padding: 10px 12px; font-size: 11px; }
+  #stats .line { display: flex; justify-content: space-between; padding: 3px 0; color: var(--dim); letter-spacing: .08em; }
+  #stats .line b { color: var(--ink); font-weight: 600; }
+  #scoreline { margin-top: 6px; padding-top: 7px; border-top: 1px solid rgba(159,231,214,.16); display: flex; justify-content: space-between; color: var(--amber); font-size: 12px; letter-spacing: .1em; }
+  #mute { pointer-events: auto; cursor: pointer; margin-top: 8px; width: 100%; padding: 6px; font: inherit; font-size: 10px; letter-spacing: .18em;
+    color: var(--dim); background: rgba(143,227,200,.08); border: 1px solid var(--edge); border-radius: 7px; }
+  #mute:hover { color: var(--ink); background: rgba(143,227,200,.16); }
+
+  #vitals { position: absolute; left: 20px; bottom: 20px; display: flex; gap: 10px; align-items: flex-end; }
+  #hearts { padding: 10px 11px; display: flex; gap: 5px; align-items: center; }
+  .heart { width: 17px; height: 15px; position: relative; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .heart::before, .heart::after { content: ""; position: absolute; width: 9px; height: 14px; border-radius: 9px 9px 0 0; background: #ff6b84; }
+  .heart::before { left: 0; transform: rotate(-45deg); transform-origin: 100% 100%; }
+  .heart::after { right: 0; transform: rotate(45deg); transform-origin: 0 100%; }
+  .heart.dead::before, .heart.dead::after { background: #39484c; }
+  #pack { padding: 8px 12px; font-size: 10px; letter-spacing: .16em; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  #pack b { color: var(--ink); font-size: 14px; letter-spacing: .04em; }
+  #pack .chip { width: 14px; height: 14px; border-radius: 3px; background: #cfe9df; box-shadow: inset 0 -3px 0 #8fb7ad; }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(234,246,242,.9); box-shadow: 0 0 4px rgba(0,0,0,.6); }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  #crosshair.hot::before, #crosshair.hot::after { background: var(--amber); }
+  #crack { position: absolute; left: 50%; top: calc(50% + 22px); width: 56px; height: 5px; margin-left: -28px; border-radius: 3px; background: rgba(3,20,24,.7); overflow: hidden; opacity: 0; }
+  #crack i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #f5b63f, #ffe6a8); }
+  #crack.on { opacity: 1; }
+
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 4; }
+  .screen.show { opacity: 1; pointer-events: auto; }
+  #title { justify-content: flex-start; padding-top: 4vh; background: radial-gradient(ellipse at 50% 38%, rgba(4,28,32,.24) 0%, rgba(4,22,26,.56) 58%, rgba(3,16,19,.9) 100%); }
+  #title h1, #title .tag, #title .brief, #title .keys, #title .foot { text-shadow: 0 2px 16px rgba(1,14,18,.95), 0 1px 3px rgba(1,14,18,.9); }
+  #title h1 { margin: 0; font-size: clamp(48px, 7.6vw, 104px); letter-spacing: .22em; line-height: .95; font-weight: 800;
+    color: #f4fffb; text-shadow: 0 0 30px rgba(143,227,200,.45), 0 10px 40px rgba(0,0,0,.6); }
+  #title h1 span { color: var(--amber); text-shadow: 0 0 34px rgba(245,182,63,.55), 0 10px 40px rgba(0,0,0,.6); }
+  #title .tag { margin-top: 10px; font-size: clamp(11px, 1.2vw, 15px); letter-spacing: .52em; color: var(--mint); text-transform: uppercase; }
+  #title .brief { margin-top: 18px; max-width: 660px; font-size: 13px; line-height: 1.85; color: #cfe9e2; letter-spacing: .04em; }
+  #title .brief em { color: var(--amber); font-style: normal; }
+  #title .keys { margin-top: 22px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 760px; }
+  .key { border: 1px solid var(--edge); background: rgba(9,36,40,.62); border-radius: 7px; padding: 7px 10px; font-size: 10px; letter-spacing: .14em; color: var(--dim); }
+  .key b { color: var(--ink); letter-spacing: .06em; }
+  #playbtn {
+    margin-top: 28px; pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; letter-spacing: .36em; text-transform: uppercase;
+    color: #06231f; background: linear-gradient(180deg, #ffe6a3, #f5b63f); border: 0; border-radius: 10px; padding: 15px 36px; font-weight: 700;
+    box-shadow: 0 10px 34px rgba(245,182,63,.35), inset 0 -3px 0 rgba(160,96,10,.45);
+  }
+  #playbtn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  #title .foot { margin-top: 14px; font-size: 10px; letter-spacing: .24em; color: #6f9a95; }
+
+  #win, #lose, #pause { background: rgba(4, 20, 24, .7); backdrop-filter: blur(3px); }
+  .card { min-width: 430px; padding: 30px 36px 28px; border-radius: 16px; }
+  .card h2 { margin: 0; font-size: 32px; letter-spacing: .18em; }
+  .card h2.good { color: var(--mint); text-shadow: 0 0 26px rgba(143,227,200,.4); }
+  .card h2.bad { color: var(--rose); text-shadow: 0 0 26px rgba(255,125,146,.35); }
+  .card .why { margin-top: 8px; font-size: 11px; letter-spacing: .2em; color: var(--dim); }
+  .breakdown { margin: 20px auto 4px; max-width: 330px; font-size: 12px; }
+  .breakdown .line { display: flex; justify-content: space-between; padding: 6px 2px; color: var(--dim); border-bottom: 1px dashed rgba(159,231,214,.14); letter-spacing: .06em; }
+  .breakdown .line b { color: var(--ink); }
+  .breakdown .total { display: flex; justify-content: space-between; padding-top: 12px; color: var(--amber); font-size: 17px; letter-spacing: .16em; }
+  .card button { margin-top: 22px; pointer-events: auto; cursor: pointer; font: inherit; font-size: 11px; letter-spacing: .3em; text-transform: uppercase;
+    color: #06231f; background: linear-gradient(180deg, #d6fff1, #8fe3c8); border: 0; border-radius: 9px; padding: 13px 28px; font-weight: 700; }
+  .card button.ghost { background: transparent; color: var(--dim); border: 1px solid var(--edge); margin-left: 8px; font-weight: 400; }
+  #toast { position: fixed; left: 50%; top: 21%; transform: translate(-50%, -8px); font-size: 13px; letter-spacing: .3em; color: var(--amber);
+    opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; text-shadow: 0 2px 18px rgba(0,0,0,.7); z-index: 5; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #hitflash { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px rgba(255,60,80,.65); opacity: 0; transition: opacity .22s; z-index: 6; }
+  #hitflash.on { opacity: 1; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
+<canvas id="stage"></canvas>
+
+<div id="hud">
+  <div id="brand">
+    <div class="mark">UP<b>D</b>RAFT</div>
+    <div class="sub">SKYFORGE QUARRY</div>
+  </div>
+
+  <div id="islandbar" class="panel">
+    <div class="row"><span>SKY ISLAND</span><strong><span id="bar-num">0</span> / <span id="bar-goal">120</span></strong></div>
+    <div class="track"><i id="bar-fill"></i></div>
+  </div>
+
+  <div id="dial" class="panel">
+    <div class="row"><span>DUSK IN</span><span id="timer-text">4:00</span></div>
+    <div class="sunbar"><i id="timer-fill"></i></div>
+  </div>
+
+  <div id="vitals">
+    <div id="hearts" class="panel"><i class="heart"></i><i class="heart"></i><i class="heart"></i></div>
+    <div id="pack" class="panel"><span class="chip"></span><b id="pack-num">12</b> SKY-STONE</div>
+  </div>
+
+  <div id="stats" class="panel">
+    <div class="line"><span>GEMS</span><b id="gems">0</b></div>
+    <div class="line"><span>SKY SHARDS</span><b id="shards">0</b></div>
+    <div class="line"><span>WISPS DISPERSED</span><b id="wisps">0</b></div>
+    <div id="scoreline"><span>SCORE</span><b id="score">0</b></div>
+    <button id="mute">SOUND: ON</button>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="crack"><i></i></div>
+</div>
+
+<div id="toast"></div>
+<div id="hitflash"></div>
+
+<section id="title" class="screen show">
+  <h1>UP<span>D</span>RAFT</h1>
+  <div class="tag">Skyforge Quarry</div>
+  <p class="brief">
+    Every block you mine <em>launches skyward</em> and locks onto the floating island above the quarry.<br />
+    Grow the island to <em>120 blocks</em> before dusk. Dig down — build up.
+  </p>
+  <div class="keys">
+    <div class="key"><b>WASD</b> move</div>
+    <div class="key"><b>MOUSE</b> look</div>
+    <div class="key"><b>HOLD LEFT</b> mine</div>
+    <div class="key"><b>RIGHT / F</b> place</div>
+    <div class="key"><b>SPACE</b> jump</div>
+    <div class="key"><b>SHIFT</b> sprint</div>
+    <div class="key"><b>R</b> restart</div>
+    <div class="key"><b>P</b> pause</div>
+    <div class="key"><b>M</b> mute</div>
+  </div>
+  <button id="playbtn">Click to play</button>
+  <div class="foot">3 hearts · 4 minute dusk · wisps pull the island apart</div>
+</section>
+
+<section id="win" class="screen">
+  <div class="card panel">
+    <h2 class="good">SKYFORGE COMPLETE</h2>
+    <div class="why" id="win-why">THE ISLAND HOLDS ABOVE THE QUARRY</div>
+    <div class="breakdown" id="win-breakdown"></div>
+    <button id="win-again">Forge again</button>
+    <button id="win-keep" class="ghost">Keep playing</button>
+  </div>
+</section>
+
+<section id="lose" class="screen">
+  <div class="card panel">
+    <h2 class="bad" id="lose-title">ISLAND CRUMBLED</h2>
+    <div class="why" id="lose-why">DUSK TOOK THE SKY</div>
+    <div class="breakdown" id="lose-breakdown"></div>
+    <button id="lose-again">Try again</button>
+  </div>
+</section>
+
+<section id="pause" class="screen">
+  <div class="card panel">
+    <h2 class="good" style="font-size:26px">PAUSED</h2>
+    <div class="why">PRESS P TO RESUME</div>
+    <button id="pause-resume">Resume</button>
+  </div>
+</section>
+
+<script src="./vendor/three.min.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -1,16 +1,481 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Quarry</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
-</style>
-</head>
-<body>
-<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
-<script type="module" src="./src/main.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>UPDRAFT — Skyforge Quarry</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2315212b'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23f0b24a'/%3E%3C/svg%3E" />
+    <meta name="description" content="A four-minute voxel sandbox: mine the quarry and every block launches onto your floating sky island." />
+    <style>
+      :root {
+        --sky: #7fc8d8;
+        --sky-deep: #4a9bb5;
+        --ink: #15212b;
+        --ink-soft: #22323f;
+        --paper: #f5efe2;
+        --amber: #f0b24a;
+        --azure: #59c3e8;
+        --rose: #e7708a;
+        --moss: #7fb457;
+        --ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--sky-deep);
+        color: var(--ink);
+        font-family: var(--ui);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+        touch-action: none;
+      }
+
+      #ui { position: fixed; inset: 0; pointer-events: none; }
+
+      /* ---------------------------------------------------------------- HUD */
+
+      .hud {
+        position: absolute;
+        inset: 0;
+        padding: clamp(14px, 2.2vw, 28px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .hud-left, .hud-right {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .hud-right { align-items: flex-end; flex-direction: column; }
+
+      .brand {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: clamp(18px, 2.1vw, 26px);
+        letter-spacing: 0.22em;
+        color: var(--paper);
+        text-shadow: 0 2px 0 rgba(21, 33, 43, 0.55), 0 6px 22px rgba(21, 33, 43, 0.35);
+        line-height: 1;
+      }
+
+      .brand small {
+        display: block;
+        margin-top: 6px;
+        font-family: var(--ui);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        opacity: 0.8;
+      }
+
+      .score {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin-top: 12px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        background: rgba(21, 33, 43, 0.42);
+        color: var(--paper);
+        font-variant-numeric: tabular-nums;
+        backdrop-filter: blur(6px);
+        width: fit-content;
+      }
+
+      .score span { font-size: 22px; font-weight: 700; letter-spacing: 0.02em; }
+      .score em {
+        font-style: normal;
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        opacity: 0.68;
+      }
+
+      .clock {
+        font-family: var(--display);
+        font-size: clamp(28px, 3.6vw, 44px);
+        font-weight: 700;
+        line-height: 1;
+        color: var(--paper);
+        letter-spacing: 0.04em;
+        text-shadow: 0 2px 0 rgba(21, 33, 43, 0.45), 0 8px 26px rgba(21, 33, 43, 0.35);
+        font-variant-numeric: tabular-nums;
+        transition: color 0.3s ease;
+      }
+
+      .clock.urgent { color: #ffd27a; }
+
+      .hearts { display: flex; gap: 5px; margin-top: 10px; }
+
+      .hearts i {
+        width: 13px;
+        height: 13px;
+        display: block;
+        background: var(--rose);
+        border: 2px solid rgba(21, 33, 43, 0.55);
+        clip-path: polygon(50% 0, 100% 26%, 100% 62%, 50% 100%, 0 62%, 0 26%);
+        transition: background 0.2s ease, opacity 0.2s ease;
+      }
+
+      .hearts i.off { background: rgba(245, 239, 226, 0.24); }
+
+      .wisps {
+        margin-top: 8px;
+        font-size: 10px;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #ffe9b0;
+        text-shadow: 0 1px 0 rgba(21, 33, 43, 0.6);
+        min-height: 12px;
+      }
+
+      .hud-bottom {
+        display: grid;
+        grid-template-columns: minmax(220px, 340px) auto;
+        align-items: end;
+        gap: 14px;
+      }
+
+      .island-meter {
+        padding: 11px 14px 13px;
+        border-radius: 12px;
+        background: rgba(21, 33, 43, 0.46);
+        color: var(--paper);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 10px 30px rgba(21, 33, 43, 0.22);
+      }
+
+      .meter-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 9px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        opacity: 0.88;
+      }
+
+      .meter-label b { font-size: 12px; letter-spacing: 0.06em; opacity: 1; }
+
+      .meter-track {
+        margin-top: 8px;
+        height: 9px;
+        border-radius: 99px;
+        background: rgba(245, 239, 226, 0.18);
+        overflow: hidden;
+      }
+
+      .meter-fill {
+        height: 100%;
+        width: 6%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, var(--moss), var(--azure) 62%, var(--amber));
+        transition: width 0.35s cubic-bezier(0.3, 0.8, 0.3, 1);
+        box-shadow: 0 0 18px rgba(89, 195, 232, 0.5);
+      }
+
+      .pack {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--paper);
+        justify-self: start;
+      }
+
+      .chip {
+        min-width: 34px;
+        padding: 6px 10px;
+        border-radius: 9px;
+        text-align: center;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        background: rgba(245, 239, 226, 0.92);
+        color: var(--ink);
+        box-shadow: 0 4px 0 rgba(21, 33, 43, 0.25);
+      }
+
+      .pack-label {
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        opacity: 0.86;
+        text-shadow: 0 1px 0 rgba(21, 33, 43, 0.5);
+      }
+
+      .keys {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(245, 239, 226, 0.88);
+        text-shadow: 0 1px 0 rgba(21, 33, 43, 0.55);
+      }
+
+      .keys b { color: var(--amber); font-weight: 700; }
+
+      .crosshair {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 22px;
+        height: 22px;
+        margin: -11px 0 0 -11px;
+        opacity: 0;
+        transition: opacity 0.25s ease;
+      }
+
+      #ui.playing .crosshair { opacity: 1; }
+
+      .crosshair i {
+        position: absolute;
+        background: rgba(245, 239, 226, 0.9);
+        box-shadow: 0 0 0 1px rgba(21, 33, 43, 0.55);
+      }
+
+      .crosshair i:nth-child(1) { left: 50%; top: 4px; width: 2px; height: 14px; margin-left: -1px; }
+      .crosshair i:nth-child(2) { top: 50%; left: 4px; height: 2px; width: 14px; margin-top: -1px; }
+
+      .toast {
+        position: absolute;
+        left: 50%;
+        bottom: 26%;
+        transform: translate(-50%, 12px);
+        padding: 9px 18px;
+        border-radius: 999px;
+        background: rgba(21, 33, 43, 0.78);
+        color: var(--paper);
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        opacity: 0;
+        transition: opacity 0.25s ease, transform 0.25s ease;
+        white-space: nowrap;
+        max-width: 88vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+      .mute-chip {
+        position: absolute;
+        right: clamp(14px, 2.2vw, 28px);
+        bottom: clamp(78px, 9vw, 92px);
+        pointer-events: auto;
+        cursor: pointer;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: rgba(245, 239, 226, 0.9);
+        background: rgba(21, 33, 43, 0.4);
+        border: 1px solid rgba(245, 239, 226, 0.22);
+        transition: opacity 0.2s ease;
+      }
+
+      .mute-chip.off { opacity: 0.55; }
+
+      /* ------------------------------------------------------------- screens */
+
+      .screen {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: clamp(18px, 4vw, 56px);
+        pointer-events: auto;
+        background:
+          radial-gradient(120% 90% at 50% 0%, rgba(127, 200, 216, 0.12), transparent 62%),
+          linear-gradient(180deg, rgba(21, 33, 43, 0.08), rgba(21, 33, 43, 0.5));
+        backdrop-filter: blur(1px);
+        animation: fade 0.35s ease both;
+      }
+
+      .screen.hidden { display: none; }
+
+      /* The title card sits left so the sky island stays visible beside it. */
+      .screen.start { place-items: center start; }
+      .screen.start .panel { width: min(540px, 100%); }
+
+      /* The end card sits right so the finished island shows beside it. */
+      .screen.end { place-items: center end; }
+      .screen.end .panel { width: min(520px, 100%); }
+
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+      .panel {
+        width: min(600px, 100%);
+        padding: clamp(24px, 3.4vw, 44px);
+        border-radius: 18px;
+        background: linear-gradient(170deg, rgba(245, 239, 226, 0.98), rgba(232, 222, 202, 0.97));
+        box-shadow: 0 32px 90px rgba(21, 33, 43, 0.45), 0 2px 0 rgba(255, 255, 255, 0.7) inset;
+        border: 1px solid rgba(255, 255, 255, 0.55);
+        text-align: left;
+      }
+
+      .eyebrow {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: #6a7a6a;
+      }
+
+      .panel h1 {
+        margin: 10px 0 0;
+        font-family: var(--display);
+        font-size: clamp(46px, 8vw, 84px);
+        line-height: 0.92;
+        letter-spacing: 0.02em;
+        color: #1c2a22;
+      }
+
+      .panel h2 {
+        margin: 6px 0 0;
+        font-family: var(--ui);
+        font-size: clamp(11px, 1.2vw, 13px);
+        font-weight: 700;
+        letter-spacing: 0.4em;
+        text-transform: uppercase;
+        color: #ad7a2a;
+      }
+
+      .lede {
+        margin: 18px 0 0;
+        font-size: clamp(13px, 1.4vw, 15px);
+        line-height: 1.62;
+        color: #34443a;
+        max-width: 52ch;
+      }
+
+      .rules {
+        margin: 20px 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: #3c4a40;
+      }
+
+      .rules li {
+        padding-left: 22px;
+        position: relative;
+      }
+
+      .rules li::before {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 7px;
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: var(--amber);
+        box-shadow: 0 0 0 2px rgba(240, 178, 74, 0.22);
+      }
+
+      .rules b { color: #1c2a22; }
+
+      .cta {
+        margin-top: 26px;
+        pointer-events: auto;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        padding: 14px 26px;
+        border: 0;
+        border-radius: 10px;
+        color: #f7f2e6;
+        background: linear-gradient(180deg, #2b4049, #1b2b33);
+        box-shadow: 0 6px 0 #101b21, 0 14px 30px rgba(21, 33, 43, 0.3);
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+      }
+
+      .cta:hover { transform: translateY(-1px); box-shadow: 0 7px 0 #101b21, 0 18px 34px rgba(21, 33, 43, 0.34); }
+      .cta:active { transform: translateY(3px); box-shadow: 0 3px 0 #101b21; }
+
+      .note {
+        margin-top: 16px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #7c8a7f;
+      }
+
+      .stats {
+        margin-top: 24px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .stats div {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(21, 33, 43, 0.06);
+        border: 1px solid rgba(21, 33, 43, 0.08);
+      }
+
+      .stats span {
+        display: block;
+        font-size: 8.5px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: #6a7a6a;
+      }
+
+      .stats b {
+        display: block;
+        margin-top: 5px;
+        font-family: var(--display);
+        font-size: clamp(18px, 2.4vw, 26px);
+        line-height: 1;
+        color: #1c2a22;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #screen-end.win .panel h1 { color: #1f4a37; }
+      #screen-end:not(.win) .panel h1 { color: #4a2a2a; }
+
+      @media (max-width: 640px) {
+        .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .hud-bottom { grid-template-columns: 1fr; }
+        .keys { display: none; }
+        .brand small { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="UPDRAFT voxel quarry"></canvas>
+    <div id="ui"></div>
+    <script src="./vendor/three.min.js"></script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
 </html>

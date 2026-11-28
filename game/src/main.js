@@ -1,90 +1,130 @@
-// Boot and the one loop: input is read every frame, the game advances in fixed 1/60 s steps and the
-// renderer paints what is there. Title, play, paused, won and lost screens.
-//
-// ?seed=N fixes the world. ?shot=start|play|end (with &seed=N) stages that scene instead of running
-// the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, STEP, VIEW } from './config.js';
-import { createRandom } from './random.js';
-import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer } from './render.js';
-import { stageShot } from './shots.js';
+// Boot: build the renderer, game, overlay and input, then run the loop.
 
-const MAX_FRAME = 0.25;
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+import { Renderer } from './render.js';
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { GameAudio } from './audio.js';
+import { Input } from './input.js';
+import { readParams, signalReady, waitForFonts } from './shots.js';
 
-const canvas = document.getElementById('game');
-const game = createGame(createRandom(seed));
-const renderer = createRenderer(canvas);
+function fail(err) {
+  const box = document.createElement('div');
+  box.style.cssText =
+    'position:fixed;inset:0;display:grid;place-items:center;padding:32px;' +
+    'background:#15212b;color:#f5efe2;font:16px/1.5 ui-sans-serif,system-ui,sans-serif;text-align:center;z-index:99';
+  box.innerHTML =
+    '<div><h1 style="font-size:22px;letter-spacing:.14em">UPDRAFT NEEDS WEBGL</h1>' +
+    '<p style="opacity:.7;max-width:44ch;margin:12px auto">' +
+    'This quarry renders in 3D and could not start a WebGL context.</p>' +
+    `<pre style="opacity:.45;font-size:12px;white-space:pre-wrap">${String(err && err.message ? err.message : err)}</pre></div>`;
+  document.body.appendChild(box);
+}
 
-function readBest() {
+function boot() {
+  if (!window.THREE) {
+    fail(new Error('three.js failed to load from ./vendor/three.min.js'));
+    return;
+  }
+
+  const canvas = document.getElementById('view');
+  const uiRoot = document.getElementById('ui');
+  const { shot, seed } = readParams();
+
+  let renderer;
   try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function runShot(name) {
-  const best = stageShot(name, game);
-  const mouse = { x: VIEW.width / 2 + 40, y: VIEW.height / 2 + 30 };
-  let painted = 0;
-  function paint() {
-    renderer.draw(game, mouse, best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
-}
-
-function runGame() {
-  const input = createInput(canvas, VIEW);
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
-
-  function finish() {
-    if (game.run.mode === MODE_WON && (best === 0 || game.run.time < best)) {
-      best = Math.floor(game.run.time);
-      try {
-        window.localStorage.setItem(BEST_KEY, String(best));
-      } catch {
-        // Storage can be off: the best time then lasts this visit only.
-      }
-    }
+    renderer = new Renderer(canvas);
+  } catch (err) {
+    fail(err);
+    return;
   }
 
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    const actions = input.takeActions();
-    const { run } = game;
-    if (actions & ACTION_CONFIRM && (run.mode === MODE_TITLE || run.mode === MODE_WON || run.mode === MODE_LOST)) {
-      game.reset();
-      run.mode = MODE_PLAY;
-      input.takeClicks();
-    } else if (actions & ACTION_PAUSE && run.mode === MODE_PLAY) run.mode = MODE_PAUSED;
-    else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && run.mode === MODE_PAUSED) run.mode = MODE_PLAY;
-    while (accumulator >= STEP) {
-      const clicks = input.takeClicks();
-      const before = run.mode;
-      game.step(STEP, { move: input.move(), jump: input.jump(), slot: input.takeSlot(), dig: clicks.dig, place: clicks.place, mouse: input.mouse });
-      if (before === MODE_PLAY && run.mode !== MODE_PLAY && run.mode !== MODE_PAUSED) finish();
-      accumulator -= STEP;
-    }
-    renderer.draw(game, input.mouse, best);
-  }
+  const audio = new GameAudio();
+  const ui = new UI(uiRoot);
+  const game = new Game({ renderer, ui, audio, seed });
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.run.mode === MODE_PLAY) game.run.mode = MODE_PAUSED;
+  const input = new Input(canvas, {
+    onLook: (dx, dy) => {
+      if (game.state === 'play') game.player.look(dx, dy);
+    },
+    onMine: () => {
+      if (game.state !== 'play') return;
+      if (!game.tryDispel()) game.mine();
+    },
+    onPlace: () => {
+      if (game.state === 'play') game.place();
+    },
+    onMute: () => {
+      const muted = audio.toggle();
+      ui.setMuted(muted);
+    },
+    onEnter: () => {
+      if (game.state === 'start') startRun();
+      else if (game.state === 'win' || game.state === 'lose') restartRun();
+    },
+    onRestart: () => {
+      if (game.state === 'win' || game.state === 'lose') restartRun();
+    },
   });
+  game.inputControls = input.controls;
+
+  function startRun() {
+    audio.ensure();
+    game.beginPlay();
+    input.requestLock();
+  }
+
+  function restartRun() {
+    audio.ensure();
+    game.restart();
+    input.requestLock();
+  }
+
+  ui.onStart = startRun;
+  ui.onRestart = restartRun;
+  ui.onMute = () => {
+    const muted = audio.toggle();
+    ui.setMuted(muted);
+  };
+  ui.setMuted(audio.muted);
+
+  canvas.addEventListener('click', () => {
+    if (game.state === 'play' && !input.locked) input.requestLock();
+  });
+
+  window.addEventListener('resize', () => renderer.resize());
+  document.addEventListener('pointerlockchange', () => renderer.resize());
+
+  if (shot) {
+    game.applyShot(shot);
+    ui.tick(0.001);
+    waitForFonts().then(() => {
+      signalReady(() => {
+        game.update(0);
+        renderer.resize();
+        game.render();
+      });
+    });
+    return;
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0);
+    last = now;
+    input.repeat(dt, 0.17, 0.24);
+    game.update(dt);
+    ui.tick(dt);
+    renderer.render();
+    requestAnimationFrame(frame);
+  }
   requestAnimationFrame(frame);
+
+  // A tiny readiness signal for humans and test harnesses alike.
+  window.__updraft = { game, renderer, input };
 }
 
-if (shot) runShot(shot);
-else runGame();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
